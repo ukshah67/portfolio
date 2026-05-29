@@ -10,19 +10,53 @@ import path from 'path';
 
 // Load Indian Stocks DB once on startup
 let indianStocks: any[] = [];
-try {
-    const rawData = fs.readFileSync(path.join(__dirname, 'indianStocks.json'), 'utf8');
-    indianStocks = JSON.parse(rawData);
-    console.log(`Loaded ${indianStocks.length} Indian stocks into local search engine.`);
-} catch (e) {
-    console.error('Failed to load indianStocks.json', e);
+const possiblePaths = [
+    path.join(__dirname, 'indianStocks.json'),
+    path.join(__dirname, '../src/indianStocks.json'),
+    path.join(process.cwd(), 'src/indianStocks.json'),
+    path.join(process.cwd(), 'indianStocks.json'),
+    path.join(process.cwd(), 'server/src/indianStocks.json'),
+    path.join(process.cwd(), 'server/dist/indianStocks.json')
+];
+
+let loaded = false;
+for (const p of possiblePaths) {
+    try {
+        if (fs.existsSync(p)) {
+            const rawData = fs.readFileSync(p, 'utf8');
+            indianStocks = JSON.parse(rawData);
+            console.log(`Loaded ${indianStocks.length} Indian stocks from: ${p}`);
+            loaded = true;
+            break;
+        }
+    } catch (err: any) {
+        console.warn(`Attempt to load indianStocks.json from ${p} failed:`, err.message);
+    }
+}
+if (!loaded) {
+    console.error('CRITICAL: Failed to load indianStocks.json from any possible path.');
 }
 
 const app = express();
 const port = process.env.PORT || 3002;
 const yahooFinance = new YahooFinance({
-    suppressNotices: ['ripHistorical', 'yahooSurvey']
+    suppressNotices: ['ripHistorical', 'yahooSurvey'],
+    validation: { logErrors: false }
 });
+
+// Helper for crash-proof Yahoo search that captures partial results on validation failure
+async function safeYahooSearch(query: string, options: any) {
+    try {
+        const results = await yahooFinance.search(query, options);
+        return results.quotes || [];
+    } catch (e: any) {
+        if (e.name === 'FailedYahooValidationError' && e.result) {
+            return e.result.quotes || [];
+        }
+        console.warn(`Yahoo Finance search failed for query "${query}":`, e.message);
+        return [];
+    }
+}
 
 app.use(cors());
 app.use(express.json());
@@ -366,12 +400,12 @@ app.get('/api/search', authenticateToken, async (req: any, res: any) => {
         const localMatches = [...exactMatches, ...startsWithMatches, ...includesMatches].slice(0, 100);
         let combinedQuotes = [...localMatches];
 
-        // 2. Fetch from Yahoo Finance as a supplementary fallback
+        // 2. Fetch from Yahoo Finance as a supplementary fallback (using safeYahooSearch)
         const searchOptions = { quotesCount: 40, newsCount: 0 };
 
         try {
-            const resultsRaw = await yahooFinance.search(query, searchOptions);
-            const validGlobal = (resultsRaw.quotes || []).filter((q: any) => q.quoteType === 'EQUITY' || q.quoteType === 'ETF');
+            const quotesRaw = await safeYahooSearch(query, searchOptions);
+            const validGlobal = quotesRaw.filter((q: any) => q.quoteType === 'EQUITY' || q.quoteType === 'ETF');
             combinedQuotes = [...combinedQuotes, ...validGlobal];
         } catch (e) {
             console.warn(`Yahoo Finance primary search failed for ${query}, relying on local database.`);
@@ -379,29 +413,25 @@ app.get('/api/search', authenticateToken, async (req: any, res: any) => {
 
         if (!query.includes('.')) {
             try {
-                const resultsNSE = await yahooFinance.search(`${query}.NS`, searchOptions);
-                if (resultsNSE.quotes) {
-                    const validNSEQuotes = resultsNSE.quotes.filter((q: any) => q.quoteType === 'EQUITY' || q.quoteType === 'ETF');
-                    combinedQuotes = [...combinedQuotes, ...validNSEQuotes];
-                }
+                const quotesNSE = await safeYahooSearch(`${query}.NS`, searchOptions);
+                const validNSEQuotes = quotesNSE.filter((q: any) => q.quoteType === 'EQUITY' || q.quoteType === 'ETF');
+                combinedQuotes = [...combinedQuotes, ...validNSEQuotes];
             } catch (e) {
                 console.warn(`Failed .NS fallback search for ${query}`);
             }
 
             try {
-                const resultsBSE = await yahooFinance.search(`${query}.BO`, searchOptions);
-                if (resultsBSE.quotes) {
-                    const validBSEQuotes = resultsBSE.quotes.filter((q: any) => q.quoteType === 'EQUITY' || q.quoteType === 'ETF');
-                    combinedQuotes = [...combinedQuotes, ...validBSEQuotes];
-                }
+                const quotesBSE = await safeYahooSearch(`${query}.BO`, searchOptions);
+                const validBSEQuotes = quotesBSE.filter((q: any) => q.quoteType === 'EQUITY' || q.quoteType === 'ETF');
+                combinedQuotes = [...combinedQuotes, ...validBSEQuotes];
             } catch (e) {
                 console.warn(`Failed .BO fallback search for ${query}`);
             }
 
             if (combinedQuotes.length === 0 && query.toUpperCase() === 'TATA') {
                 try {
-                    const resultsTata = await yahooFinance.search(`TATAMOTORS.NS`, searchOptions);
-                    combinedQuotes = [...combinedQuotes, ...(resultsTata.quotes || []).filter((q: any) => q.quoteType === 'EQUITY')];
+                    const quotesTata = await safeYahooSearch(`TATAMOTORS.NS`, searchOptions);
+                    combinedQuotes = [...combinedQuotes, ...quotesTata.filter((q: any) => q.quoteType === 'EQUITY')];
                 } catch (e) { }
             }
         }

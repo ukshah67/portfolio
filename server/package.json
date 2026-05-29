@@ -1,7 +1,7 @@
 {
   "scripts": {
     "start": "node dist/index.js",
-    "build": "tsc",
+    "build": "tsc && node -e \"const fs=require('fs'); if (fs.existsSync('src/indianStocks.json')) { fs.mkdirSync('dist', {recursive:true}); fs.copyFileSync('src/indianStocks.json', 'dist/indianStocks.json'); console.log('Copied indianStocks.json to dist'); }\"",
     "dev": "nodemon src/index.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
