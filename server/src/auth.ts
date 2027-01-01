@@ -1,6 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcrypt';
 import jsonwebtoken from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { User } from './models/User';
 
 const router = express.Router();
@@ -46,6 +47,9 @@ router.post('/setup-admin', async (req, res) => {
 // Login Route
 router.post('/login', async (req, res) => {
     try {
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({ error: 'Database temporarily unavailable. Please retry in a moment.' });
+        }
         const { username, password } = req.body;
 
         if (!username || !password) {

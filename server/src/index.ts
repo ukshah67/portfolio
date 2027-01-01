@@ -64,6 +64,20 @@ app.use(express.json());
 // Main Auth Endpoints - Public login, protected register/users (Fix applied Mar 6)
 app.use('/api/auth', authRouter);
 
+// Lightweight health & DB keep-alive endpoint (exposes no user data)
+app.get('/api/health', async (_req: any, res: any) => {
+    if (mongoose.connection.readyState !== 1) {
+        return res.status(503).json({ status: 'degraded', db: 'disconnected' });
+    }
+    try {
+        await Holding.estimatedDocumentCount();
+        return res.json({ status: 'ok', db: 'connected' });
+    } catch (err) {
+        console.error('Health check DB error:', err);
+        return res.status(503).json({ status: 'degraded', db: 'error' });
+    }
+});
+
 // MongoDB Connection with automatic retry
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/portfolio-db';
 
