@@ -188,6 +188,33 @@ app.post('/api/holdings/sell', authenticateToken, async (req: any, res: any) => 
     }
 });
 
+// Cache prices from frontend (must be registered before /api/holdings/:id)
+app.put('/api/holdings/cache-prices', authenticateToken, async (req: any, res: any) => {
+    try {
+        const { updates } = req.body;
+        if (updates && Array.isArray(updates)) {
+            for (const update of updates) {
+                if (update._id) {
+                    const filter = req.user.role === 'user'
+                        ? { _id: update._id, owner: req.user.portfolioOwnerName }
+                        : { _id: update._id };
+                    const patch: any = {};
+                    if (typeof update.currentPrice === 'number') patch.lastPrice = update.currentPrice;
+                    if (typeof update.previousClose === 'number') patch.previousClose = update.previousClose;
+                    if (update.name) patch.name = update.name;
+                    if (Object.keys(patch).length > 0) {
+                        await Holding.findOneAndUpdate(filter, patch);
+                    }
+                }
+            }
+        }
+        res.json({ success: true });
+    } catch (error) {
+        console.error('Failed to cache prices in DB:', error);
+        res.status(500).json({ error: 'Failed to cache prices' });
+    }
+});
+
 // Edit holding
 app.put('/api/holdings/:id', authenticateToken, async (req: any, res: any) => {
     try {
@@ -233,28 +260,6 @@ app.delete('/api/holdings/:id', authenticateToken, async (req: any, res: any) =>
         res.json({ message: 'Holding deleted' });
     } catch (error) {
         res.status(500).json({ error: 'Failed to delete holding' });
-    }
-});
-
-// Cache prices from frontend
-app.put('/api/holdings/cache-prices', authenticateToken, async (req: any, res: any) => {
-    try {
-        const { updates } = req.body;
-        if (updates && Array.isArray(updates)) {
-            for (const update of updates) {
-                if (update._id) {
-                    await Holding.findByIdAndUpdate(update._id, {
-                        lastPrice: update.currentPrice,
-                        previousClose: update.previousClose,
-                        name: update.name
-                    });
-                }
-            }
-        }
-        res.json({ success: true });
-    } catch (error) {
-        console.error('Failed to cache prices in DB:', error);
-        res.status(500).json({ error: 'Failed to cache prices' });
     }
 });
 

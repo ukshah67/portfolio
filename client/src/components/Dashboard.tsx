@@ -21,8 +21,8 @@ const Dashboard: React.FC = () => {
                     {loading && <span className="ml-2 text-blue-500 animate-pulse font-medium">(Syncing...)</span>}
                 </div>
             )}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 mb-5">
+                <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-100">
                     <div className="flex items-center space-x-4">
                         <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
                             <PieChart size={24} />
@@ -34,7 +34,7 @@ const Dashboard: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-100">
                     <div className="flex items-center space-x-4">
                         <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
                             <DollarSign size={24} />
@@ -46,7 +46,7 @@ const Dashboard: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <div className="bg-white p-4 sm:p-5 rounded-xl shadow-sm border border-slate-100">
                     <div className="flex items-center space-x-4">
                         <div className={`p-3 rounded-lg ${isProfit ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600'}`}>
                             {isProfit ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
