@@ -64,12 +64,41 @@ app.use(express.json());
 // Main Auth Endpoints - Public login, protected register/users (Fix applied Mar 6)
 app.use('/api/auth', authRouter);
 
-// MongoDB Connection
+// MongoDB Connection with automatic retry
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/portfolio-db';
 
-mongoose.connect(MONGO_URI)
-    .then(() => console.log('MongoDB Connected'))
-    .catch(err => console.error('MongoDB Connection Error:', err));
+let mongoRetryTimer: NodeJS.Timeout | null = null;
+const connectMongo = async () => {
+    if (mongoose.connection.readyState === 1 || mongoose.connection.readyState === 2) return;
+    try {
+        await mongoose.connect(MONGO_URI);
+        console.log('MongoDB Connected');
+        if (mongoRetryTimer) {
+            clearTimeout(mongoRetryTimer);
+            mongoRetryTimer = null;
+        }
+    } catch (err) {
+        console.error('MongoDB Connection Error:', err);
+        if (!mongoRetryTimer) {
+            mongoRetryTimer = setTimeout(() => {
+                mongoRetryTimer = null;
+                connectMongo();
+            }, 10000);
+        }
+    }
+};
+
+mongoose.connection.on('disconnected', () => {
+    console.warn('MongoDB disconnected. Scheduling reconnect...');
+    if (!mongoRetryTimer) {
+        mongoRetryTimer = setTimeout(() => {
+            mongoRetryTimer = null;
+            connectMongo();
+        }, 10000);
+    }
+});
+
+connectMongo();
 
 // API Endpoints
 
